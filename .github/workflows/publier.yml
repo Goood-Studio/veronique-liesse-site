@@ -1,14 +1,17 @@
 name: Publier veronique-liesse-nutrition.com
 
 # Généré et déployé à chaque poussée sur main, plus un build quotidien qui
-# resynchronise le CMS Google Sheet (une modification dans le Sheet part en
-# ligne au plus tard le lendemain matin, sans toucher au code).
+# resynchronise le contenu (une modification dans le CMS part en ligne au plus
+# tard le lendemain matin, sans toucher au code). Le CMS peut aussi déclencher
+# une publication immédiate (événement « cms »).
 on:
   push:
     branches: [main]
   schedule:
     - cron: '30 4 * * *'
   workflow_dispatch:
+  repository_dispatch:
+    types: [cms]
 
 permissions:
   contents: read
@@ -23,6 +26,7 @@ jobs:
   construire:
     runs-on: ubuntu-latest
     env:
+      CMS_URL: ${{ vars.CMS_URL }}
       SHEET_ID: ${{ vars.SHEET_ID }}
     steps:
       - uses: actions/checkout@v4
@@ -32,10 +36,14 @@ jobs:
           cache: npm
       - run: npm ci
 
-      # Resynchronise le contenu depuis le Google Sheet quand SHEET_ID est réglé.
-      # Sans SHEET_ID, les CSV commités font foi : le build reste possible.
+      # Source du contenu, dans cet ordre : le CMS Goood Studio (CMS_URL), sinon
+      # le Google Sheet (SHEET_ID), sinon les CSV commités, qui font foi.
+      - name: Synchroniser le CMS Goood Studio
+        if: env.CMS_URL != ''
+        run: npm run sync:cms
+
       - name: Synchroniser le CMS Google Sheet
-        if: env.SHEET_ID != ''
+        if: env.CMS_URL == '' && env.SHEET_ID != ''
         run: npm run sync
 
       # VL_PROD=1 à la bascule DNS : domaine final et base racine.
